@@ -1,9 +1,3 @@
-# Angel City Jazz – Architecture and Development Workflow
-
-Baseline 2026-03-05
-
----
-
 # Overview
 
 This document describes the development architecture and workflow used for the Angel City Jazz WordPress codebase.
