@@ -81,6 +81,46 @@ Studio runs the site using the Git repository as the codebase.
 
 This allows safe development without affecting production.
 
+Typical workflow:
+
+1. Launch the site inside Studio.
+2. Make code changes in the repository directory.
+3. Refresh the local site to test changes.
+
+Local development should always be completed and tested in Studio before committing code.
+
+---
+
+## Local Environment Setup
+
+If setting up a new development environment:
+
+1. Clone the repository
+
+```
+git clone git@github.com:OpenProducer/angelcityjazz.git
+```
+
+2. Place the repository in
+
+```
+/Users/<username>/Sites/Github/
+```
+
+3. Configure Studio to use the repository directory as the WordPress site root.
+
+Example structure
+
+```
+Studio
+└── angelcityjazz
+    └── wp-content
+        ├── plugins
+        └── themes
+```
+
+Once connected, Studio will run WordPress using the repository codebase.
+
 ---
 
 ## Repository Working Copy
@@ -164,7 +204,9 @@ Deployment branch
 pressable-deploy
 ```
 
-The Pressable platform automatically deploys when changes are pushed to this branch.
+Pressable automatically deploys changes pushed to this branch.
+
+Only **tested and production-ready code** should be pushed here.
 
 Deployment flow
 
@@ -177,6 +219,8 @@ Push to pressable-deploy
        ↓
 Pressable automatic deploy
 ```
+
+Pressable then updates the production site using the contents of the repository.
 
 ---
 
@@ -199,6 +243,8 @@ git add .
 git commit -m "Update theme styles"
 git push
 ```
+
+All changes should be verified locally before pushing.
 
 ---
 
