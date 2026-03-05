@@ -10,8 +10,6 @@ The goals of this workflow are:
 • Support safe development of **Newspack themes and plugins**  
 • Keep the Git repository focused on deployable code only
 
-This guide mirrors the development discipline used in the Newspack Radio Pro player architecture.
-
 ---
 
 # Repository Architecture
