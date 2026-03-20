@@ -90,8 +90,12 @@ Studio is **NOT the source of truth**.
 Instead:
 
 • WordPress runs in Studio  
-• Themes (and optionally plugins) are **symlinked from the repository**  
+• Themes (and optionally selected plugins) are **symlinked from the repository**  
 • All code changes happen in the repository  
+
+### Rule
+
+**Never edit theme or plugin code directly inside the Studio directory.**
 
 ---
 
@@ -280,7 +284,16 @@ Deployment branch
 pressable-deploy
 ```
 
-Deployment flow
+### Branch policy
+
+• `main` (or equivalent) = source / development history  
+• `pressable-deploy` = production deployment branch  
+
+Pressable deploys directly from `pressable-deploy`.
+
+---
+
+## Deployment flow
 
 ```
 Local Dev (Repo)
@@ -294,7 +307,9 @@ Push to pressable-deploy
 Pressable deploy
 ```
 
-Only **tested code** should be deployed.
+### Rule
+
+Only **tested, production-ready code** should be pushed to `pressable-deploy`.
 
 ---
 
