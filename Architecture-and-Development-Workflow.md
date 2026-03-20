@@ -7,10 +7,8 @@ The goals of this workflow are:
 • Maintain a clean and predictable deployment pipeline  
 • Separate **local development artifacts** from production code  
 • Ensure reliable **Pressable deployments**  
-• Support safe development of **Newspack themes and plugins**  
+• Support safe development of **Newspack themes and custom code**  
 • Keep the Git repository focused on deployable code only  
-
----
 
 # Repository Architecture
 
@@ -32,9 +30,7 @@ Local Studio environment
 
 The Git repository acts as the **source of truth for deployable code**.
 
-The Studio environment runs WordPress locally and **consumes repository code via symlinks**.
-
----
+The Studio environment runs WordPress locally and **consumes repository code via symlinks (themes + MU plugins only)**.
 
 # WordPress Structure
 
@@ -61,15 +57,13 @@ Directory responsibilities
 
 | Directory | Purpose |
 |---|---|
-| wp-content/plugins | WordPress plugins tracked in Git |
+| wp-content/plugins | Plugin code tracked in Git (not used for local runtime updates) |
 | wp-content/themes | Newspack parent and child themes |
 | scripts/local | Local environment setup scripts (symlink automation) |
 | docs | Internal documentation (e.g. known issues) |
 | .githooks | Local Git automation scripts (not deployed) |
 | .gitignore | Prevent local artifacts entering Git |
 | .deployignore | Prevent files from deploying to Pressable |
-
----
 
 # Development Environments
 
@@ -90,14 +84,13 @@ Studio is **NOT the source of truth**.
 Instead:
 
 • WordPress runs in Studio  
-• Themes (and optionally selected plugins) are **symlinked from the repository**  
+• Themes and MU plugins are **symlinked from the repository**  
+• Plugins are **managed locally as normal directories (no symlinks)**  
 • All code changes happen in the repository  
 
 ### Rule
 
-**Never edit theme or plugin code directly inside the Studio directory.**
-
----
+**Never edit theme or MU plugin code directly inside the Studio directory.**
 
 ## Symlink Architecture (Critical)
 
@@ -109,6 +102,14 @@ Studio wp-content/themes/
 Repo wp-content/themes/
 ```
 
+MU plugin is also linked:
+
+```
+Studio wp-content/mu-plugins/
+        ↓ (symlink)
+Repo wp-content/mu-plugins/
+```
+
 Example
 
 ```
@@ -116,14 +117,43 @@ Example
 → /Dev/projects/angelcityjazz/wp-content/themes/newspack-theme
 ```
 
+### Important
+
+Plugins are **NOT symlinked**.
+
+```
+Studio wp-content/plugins/ = real directories (local runtime)
+```
+
 ### Benefits
 
-• Single source of truth for code  
-• No duplication between environments  
-• Instant reflection of code changes in Studio  
-• Safe separation of runtime vs code  
+• Single source of truth for theme and custom code  
+• No duplication for actively developed code  
+• Avoids WordPress overwriting symlinks during plugin updates  
+• Clean separation of runtime vs code  
 
----
+# Plugin Management Strategy
+
+Newspack and third-party plugins are **not managed locally via symlinks**.
+
+Instead:
+
+• Plugins are updated on the Pressable dev environment:  
+  https://dev-angelcityjazz.mystagingwebsite.com/wp-admin/plugins.php  
+
+• Local Studio environments use standard plugin directories and do not attempt to mirror plugin versions  
+
+• Production updates are performed via Pressable Data Transfer (dev → live)  
+
+### Rationale
+
+WordPress replaces plugin directories during updates, which breaks symlinks.
+
+Managing plugins on Pressable avoids:
+
+• broken symlinks  
+• inconsistent local environments  
+• Git noise from plugin updates  
 
 # Local Environment Setup
 
@@ -135,15 +165,11 @@ cd /Users/gusaustin/Dev/projects
 git clone git@github.com:OpenProducer/angelcityjazz.git
 ```
 
----
-
 ## 2. Ensure Studio site exists
 
 ```
 /Users/gusaustin/Dev/local/wordpress/studio/angelcityjazz
 ```
-
----
 
 ## 3. Run symlink setup script
 
@@ -155,14 +181,13 @@ cd /Users/gusaustin/Dev/projects/angelcityjazz
 bash scripts/local/link-studio-code.sh
 ```
 
----
-
 ## 4. Expected behavior
 
 First run:
 
 • Existing Studio theme directories are backed up  
-• Symlinks are created  
+• Symlinks are created for themes and MU plugin  
+• Plugins are left untouched  
 
 Example:
 
@@ -175,25 +200,36 @@ Subsequent runs:
 
 ```
 Already linked...
+Plugins intentionally unmanaged locally
 Done.
 ```
 
----
-
 ## 5. Verification
+
+### Themes
 
 ```
 ls -l /Users/gusaustin/Dev/local/wordpress/studio/angelcityjazz/wp-content/themes
 ```
 
-You should see:
+Expected:
 
 ```
 newspack-theme -> /Users/gusaustin/Dev/projects/angelcityjazz/...
 newspack-angelcity-2025 -> /Users/gusaustin/Dev/projects/angelcityjazz/...
 ```
 
----
+### Plugins
+
+```
+ls -l /Users/gusaustin/Dev/local/wordpress/studio/angelcityjazz/wp-content/plugins
+```
+
+Expected:
+
+```
+newspack-* (normal directories, NOT symlinks)
+```
 
 ## 6. Live edit test
 
@@ -205,8 +241,6 @@ Edit a file in the repository:
 
 Refresh Studio → changes should appear immediately.
 
----
-
 # Repository Working Copy
 
 Git working copy
@@ -217,9 +251,7 @@ Git working copy
 
 All code changes are committed and pushed from this location.
 
-**Never edit theme code directly inside Studio.**
-
----
+**Never edit theme or MU plugin code directly inside Studio.**
 
 # Theme Architecture
 
@@ -243,8 +275,6 @@ newspack-theme
 ```
 
 Child themes extend the parent theme.
-
----
 
 # Local Development Themes
 
@@ -270,8 +300,6 @@ wp-content/themes/newspack-angelcity-2025-1.0.0/
 wp-content/themes/newspack-angelcity-2025-1.0.0/
 ```
 
----
-
 # Deployment Architecture
 
 Production hosting
@@ -291,31 +319,31 @@ pressable-deploy
 
 Pressable deploys directly from `pressable-deploy`.
 
----
-
 ## Deployment flow
 
 ```
 Local Dev (Repo)
        ↓
-Symlink → Studio (testing)
+Symlink → Studio (testing themes)
        ↓
 Git Commit
        ↓
 Push to pressable-deploy
        ↓
-Pressable deploy
+Pressable deploy (themes / code)
+       ↓
+Plugin updates handled via Pressable dev + Data Transfer
 ```
 
 ### Rule
 
 Only **tested, production-ready code** should be pushed to `pressable-deploy`.
 
----
-
 # Development Workflow
 
 ## Standard Development Cycle
+
+### Theme / Code Changes
 
 1. Edit code in repository  
 2. Refresh Studio (symlinked environment)  
@@ -323,6 +351,12 @@ Only **tested, production-ready code** should be pushed to `pressable-deploy`.
 4. Commit changes  
 5. Push to GitHub  
 6. Deploy via Pressable  
+
+### Plugin Updates
+
+1. Update plugins on Pressable dev  
+2. Test on dev environment  
+3. Promote via Data Transfer to production  
 
 Example
 
@@ -333,8 +367,6 @@ git add .
 git commit -m "Update theme styles"
 git push
 ```
-
----
 
 # Repository Hygiene
 
@@ -350,8 +382,6 @@ Ensure `.gitignore` includes
 .DS_Store
 ```
 
----
-
 # Git Hooks
 
 Location
@@ -366,8 +396,6 @@ Used for
 • local automation  
 • deployment safeguards  
 
----
-
 # Verification Procedures
 
 ```
@@ -379,8 +407,6 @@ Expected
 ```
 nothing to commit, working tree clean
 ```
-
----
 
 # Known Local Issues
 
@@ -397,8 +423,6 @@ Documented in:
 ```
 docs/local-known-issues.md
 ```
-
----
 
 # Commit Best Practices
 
@@ -417,25 +441,22 @@ Avoid committing
 • OS files  
 • experimental themes  
 
----
-
 # Future Improvements
 
-• Extend symlink system to selected plugins  
 • Add reset/cleanup script for Studio  
 • Automate validation checks  
 • CI for theme testing  
 • Resolve font case-collision in repo  
-
----
+• Optional: evaluate selective plugin version tracking strategy  
 
 # Summary
 
 This architecture ensures
 
-• repository-driven development  
+• repository-driven theme development  
+• plugins managed safely via Pressable environments  
 • clean separation of runtime vs code  
-• safe and fast local iteration via symlinks  
+• safe and fast local iteration via symlinks (themes only)  
 • reliable deployments to Pressable  
 
-The repository remains the **single source of truth**, while Studio provides a flexible and isolated runtime environment.
+The repository remains the **single source of truth for code**, while Studio provides a flexible local runtime, and Pressable manages plugin lifecycle and production promotion.
