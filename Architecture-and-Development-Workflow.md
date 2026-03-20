@@ -8,7 +8,7 @@ The goals of this workflow are:
 • Separate **local development artifacts** from production code  
 • Ensure reliable **Pressable deployments**  
 • Support safe development of **Newspack themes and plugins**  
-• Keep the Git repository focused on deployable code only
+• Keep the Git repository focused on deployable code only  
 
 ---
 
@@ -18,21 +18,21 @@ Primary repository
 
 https://github.com/OpenProducer/angelcityjazz
 
-Local repository path
+Local repository path (Mac Mini)
 
 ```
-/Users/gusaustin/Sites/Github/angelcityjazz
+/Users/gusaustin/Dev/projects/angelcityjazz
 ```
 
 Local Studio environment
 
 ```
-/Users/gusaustin/Studio/angelcityjazz
+/Users/gusaustin/Dev/local/wordpress/studio/angelcityjazz
 ```
 
 The Git repository acts as the **source of truth for deployable code**.
 
-The Studio environment runs WordPress locally using the repository files.
+The Studio environment runs WordPress locally and **consumes repository code via symlinks**.
 
 ---
 
@@ -48,6 +48,10 @@ angelcityjazz
 │       ├── newspack-theme
 │       ├── newspack-angelcity-2025
 │       └── (local dev themes ignored)
+├── scripts
+│   └── local
+│       └── link-studio-code.sh
+├── docs
 ├── .gitignore
 ├── .deployignore
 └── .githooks
@@ -59,6 +63,8 @@ Directory responsibilities
 |---|---|
 | wp-content/plugins | WordPress plugins tracked in Git |
 | wp-content/themes | Newspack parent and child themes |
+| scripts/local | Local environment setup scripts (symlink automation) |
+| docs | Internal documentation (e.g. known issues) |
 | .githooks | Local Git automation scripts (not deployed) |
 | .gitignore | Prevent local artifacts entering Git |
 | .deployignore | Prevent files from deploying to Pressable |
@@ -71,75 +77,149 @@ Directory responsibilities
 
 Primary development occurs inside a local WordPress instance.
 
-Example path
+Studio path
 
 ```
-/Users/gusaustin/Studio/angelcityjazz
+/Users/gusaustin/Dev/local/wordpress/studio/angelcityjazz
 ```
 
-Studio runs the site using the Git repository as the codebase.
+### Key concept
 
-This allows safe development without affecting production.
+Studio is **NOT the source of truth**.
 
-Typical workflow:
+Instead:
 
-1. Launch the site inside Studio.
-2. Make code changes in the repository directory.
-3. Refresh the local site to test changes.
-
-Local development should always be completed and tested in Studio before committing code.
+• WordPress runs in Studio  
+• Themes (and optionally plugins) are **symlinked from the repository**  
+• All code changes happen in the repository  
 
 ---
 
-## Local Environment Setup
+## Symlink Architecture (Critical)
 
-If setting up a new development environment:
-
-1. Clone the repository
+Themes are linked from the repository into Studio:
 
 ```
+Studio wp-content/themes/
+        ↓ (symlink)
+Repo wp-content/themes/
+```
+
+Example
+
+```
+/Studio/.../themes/newspack-theme
+→ /Dev/projects/angelcityjazz/wp-content/themes/newspack-theme
+```
+
+### Benefits
+
+• Single source of truth for code  
+• No duplication between environments  
+• Instant reflection of code changes in Studio  
+• Safe separation of runtime vs code  
+
+---
+
+# Local Environment Setup
+
+## 1. Clone the repository
+
+```
+cd /Users/gusaustin/Dev/projects
+
 git clone git@github.com:OpenProducer/angelcityjazz.git
 ```
 
-2. Place the repository in
+---
+
+## 2. Ensure Studio site exists
 
 ```
-/Users/<username>/Sites/Github/
+/Users/gusaustin/Dev/local/wordpress/studio/angelcityjazz
 ```
-
-3. Configure Studio to use the repository directory as the WordPress site root.
-
-Example structure
-
-```
-Studio
-└── angelcityjazz
-    └── wp-content
-        ├── plugins
-        └── themes
-```
-
-Once connected, Studio will run WordPress using the repository codebase.
 
 ---
 
-## Repository Working Copy
+## 3. Run symlink setup script
+
+From the repository:
+
+```
+cd /Users/gusaustin/Dev/projects/angelcityjazz
+
+bash scripts/local/link-studio-code.sh
+```
+
+---
+
+## 4. Expected behavior
+
+First run:
+
+• Existing Studio theme directories are backed up  
+• Symlinks are created  
+
+Example:
+
+```
+newspack-theme.bak-20260319172033
+newspack-theme -> /Dev/projects/.../newspack-theme
+```
+
+Subsequent runs:
+
+```
+Already linked...
+Done.
+```
+
+---
+
+## 5. Verification
+
+```
+ls -l /Users/gusaustin/Dev/local/wordpress/studio/angelcityjazz/wp-content/themes
+```
+
+You should see:
+
+```
+newspack-theme -> /Users/gusaustin/Dev/projects/angelcityjazz/...
+newspack-angelcity-2025 -> /Users/gusaustin/Dev/projects/angelcityjazz/...
+```
+
+---
+
+## 6. Live edit test
+
+Edit a file in the repository:
+
+```
+/Dev/projects/angelcityjazz/wp-content/themes/newspack-angelcity-2025/style.css
+```
+
+Refresh Studio → changes should appear immediately.
+
+---
+
+# Repository Working Copy
 
 Git working copy
 
 ```
-/Users/gusaustin/Sites/Github/angelcityjazz
+/Users/gusaustin/Dev/projects/angelcityjazz
 ```
 
 All code changes are committed and pushed from this location.
+
+**Never edit theme code directly inside Studio.**
 
 ---
 
 # Theme Architecture
 
 ## Standard Newspack Theme Structure
-
-Newspack themes follow the convention:
 
 ```
 wp-content/themes/newspack-*
@@ -152,7 +232,7 @@ newspack-theme
 newspack-angelcity-2025
 ```
 
-The parent theme is:
+Parent theme
 
 ```
 newspack-theme
@@ -164,15 +244,13 @@ Child themes extend the parent theme.
 
 # Local Development Themes
 
-Some themes are used only for development or testing.
-
 Example
 
 ```
 newspack-angelcity-2025-1.0.0
 ```
 
-These themes are intentionally excluded from Git and deployment.
+Ignored in Git and deployment.
 
 .gitignore
 
@@ -188,8 +266,6 @@ wp-content/themes/newspack-angelcity-2025-1.0.0/
 wp-content/themes/newspack-angelcity-2025-1.0.0/
 ```
 
-This allows experimentation without polluting the repository or deploy pipeline.
-
 ---
 
 # Deployment Architecture
@@ -204,23 +280,21 @@ Deployment branch
 pressable-deploy
 ```
 
-Pressable automatically deploys changes pushed to this branch.
-
-Only **tested and production-ready code** should be pushed here.
-
 Deployment flow
 
 ```
-Local Development
+Local Dev (Repo)
+       ↓
+Symlink → Studio (testing)
        ↓
 Git Commit
        ↓
 Push to pressable-deploy
        ↓
-Pressable automatic deploy
+Pressable deploy
 ```
 
-Pressable then updates the production site using the contents of the repository.
+Only **tested code** should be deployed.
 
 ---
 
@@ -228,33 +302,28 @@ Pressable then updates the production site using the contents of the repository.
 
 ## Standard Development Cycle
 
-1. Edit code locally
-2. Test changes in Studio
-3. Commit changes to Git
-4. Push to GitHub
-5. Pressable deploys automatically
+1. Edit code in repository  
+2. Refresh Studio (symlinked environment)  
+3. Verify functionality  
+4. Commit changes  
+5. Push to GitHub  
+6. Deploy via Pressable  
 
 Example
 
 ```
-cd ~/Sites/Github/angelcityjazz
+cd /Users/gusaustin/Dev/projects/angelcityjazz
 
 git add .
 git commit -m "Update theme styles"
 git push
 ```
 
-All changes should be verified locally before pushing.
-
 ---
 
 # Repository Hygiene
 
-## Removing macOS Metadata Files
-
-macOS generates `.DS_Store` files which must never be committed.
-
-Clean them using
+## Remove macOS metadata
 
 ```
 find . -name ".DS_Store" -print -delete
@@ -270,46 +339,53 @@ Ensure `.gitignore` includes
 
 # Git Hooks
 
-Local Git automation scripts are stored in
+Location
 
 ```
 .githooks
 ```
 
-These may include
+Used for
 
-• commit message checks  
-• local development helpers  
-• deployment safety checks  
-
-This directory is intentionally ignored by Git.
+• commit validation  
+• local automation  
+• deployment safeguards  
 
 ---
 
 # Verification Procedures
 
-To verify repository integrity
-
 ```
 git status
 ```
 
-Expected result
+Expected
 
 ```
-On branch pressable-deploy
-Your branch is up to date with 'origin/pressable-deploy'.
-
 nothing to commit, working tree clean
 ```
 
-This indicates the repository is clean and synchronized.
+---
+
+# Known Local Issues
+
+## Case-sensitive font collision (macOS)
+
+```
+wp-content/fonts/kanit/
+```
+
+Two files differ only by case and may conflict on macOS.
+
+Documented in:
+
+```
+docs/local-known-issues.md
+```
 
 ---
 
 # Commit Best Practices
-
-Use clear commit messages.
 
 Examples
 
@@ -322,34 +398,19 @@ Adjust festival branding styles
 
 Avoid committing
 
-• temporary files  
-• development-only themes  
-• OS-generated files  
-
----
-
-# Dependency Warnings
-
-GitHub may report vulnerabilities originating from vendor libraries within plugins.
-
-Example
-
-```
-vendor/googleads/googleads-php-lib
-```
-
-These dependencies are maintained by the plugin authors and typically do not require direct action unless maintaining the plugin itself.
+• local backups (`*.bak-*`)  
+• OS files  
+• experimental themes  
 
 ---
 
 # Future Improvements
 
-Potential improvements to this architecture include
-
-• centralized Newspack theme development with symlinks  
-• automated repository validation checks  
-• CI testing for theme changes  
-• dependency scanning and update automation  
+• Extend symlink system to selected plugins  
+• Add reset/cleanup script for Studio  
+• Automate validation checks  
+• CI for theme testing  
+• Resolve font case-collision in repo  
 
 ---
 
@@ -357,9 +418,9 @@ Potential improvements to this architecture include
 
 This architecture ensures
 
-• predictable deployments  
-• safe theme and plugin development  
-• a clean Git repository  
-• separation of local experimentation from production code
+• repository-driven development  
+• clean separation of runtime vs code  
+• safe and fast local iteration via symlinks  
+• reliable deployments to Pressable  
 
-The repository remains the authoritative source for production deployments while allowing flexible local development.
+The repository remains the **single source of truth**, while Studio provides a flexible and isolated runtime environment.
