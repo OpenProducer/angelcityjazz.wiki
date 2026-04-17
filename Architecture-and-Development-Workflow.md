@@ -1,20 +1,20 @@
-# Overview
+# Architecture and Development Workflow
+
+## Overview
 
 This document describes the development architecture and workflow used for the Angel City Jazz WordPress codebase.
 
 The goals of this workflow are:
 
-• Maintain a clean and predictable deployment pipeline  
-• Separate **local development artifacts** from production code  
-• Ensure reliable **Pressable deployments**  
-• Support safe development of **Newspack themes and custom code**  
-• Keep the Git repository focused on deployable code only  
+- Maintain a clean and predictable deployment pipeline
+- Separate **local development artifacts** from production code
+- Ensure reliable **Pressable deployments**
+- Support safe development of **Newspack themes and custom code**
+- Keep the Git repository focused on deployable code only
 
-# Repository Architecture
+## Repository Architecture
 
-Primary repository
-
-https://github.com/OpenProducer/angelcityjazz
+Primary repository: https://github.com/OpenProducer/angelcityjazz
 
 Local repository path (Mac Mini)
 
@@ -32,13 +32,14 @@ The Git repository acts as the **source of truth for deployable code**.
 
 The Studio environment runs WordPress locally and **consumes repository code via symlinks (themes + MU plugins only)**.
 
-# WordPress Structure
+## WordPress Structure
 
 Repository layout
 
 ```
 angelcityjazz
 ├── wp-content
+│   ├── mu-plugins
 │   ├── plugins
 │   └── themes
 │       ├── newspack-theme
@@ -48,6 +49,7 @@ angelcityjazz
 │   └── local
 │       └── link-studio-code.sh
 ├── docs
+├── CLAUDE.md
 ├── .gitignore
 ├── .deployignore
 └── .githooks
@@ -59,15 +61,17 @@ Directory responsibilities
 |---|---|
 | wp-content/plugins | Plugin code tracked in Git (not used for local runtime updates) |
 | wp-content/themes | Newspack parent and child themes |
+| wp-content/mu-plugins | MU plugin symlinked into Studio |
 | scripts/local | Local environment setup scripts (symlink automation) |
 | docs | Internal documentation (e.g. known issues) |
+| CLAUDE.md | Project context file read automatically by Claude Code |
 | .githooks | Local Git automation scripts (not deployed) |
 | .gitignore | Prevent local artifacts entering Git |
 | .deployignore | Prevent files from deploying to Pressable |
 
-# Development Environments
+## Development Environments
 
-## Local Development (Studio)
+### Local Development (Studio)
 
 Primary development occurs inside a local WordPress instance.
 
@@ -77,22 +81,16 @@ Studio path
 /Users/gusaustin/Dev/local/wordpress/studio/angelcityjazz
 ```
 
-### Key concept
+**Key concept:** Studio is NOT the source of truth.
 
-Studio is **NOT the source of truth**.
+- WordPress runs in Studio
+- Themes and MU plugins are **symlinked from the repository**
+- Plugins are **managed locally as normal directories (no symlinks)**
+- All code changes happen in the repository
 
-Instead:
+**Rule: Never edit theme or MU plugin code directly inside the Studio directory.**
 
-• WordPress runs in Studio  
-• Themes and MU plugins are **symlinked from the repository**  
-• Plugins are **managed locally as normal directories (no symlinks)**  
-• All code changes happen in the repository  
-
-### Rule
-
-**Never edit theme or MU plugin code directly inside the Studio directory.**
-
-## Symlink Architecture (Critical)
+### Symlink Architecture (Critical)
 
 Themes are linked from the repository into Studio:
 
@@ -110,105 +108,66 @@ Studio wp-content/mu-plugins/
 Repo wp-content/mu-plugins/
 ```
 
-Example
-
-```
-/Studio/.../themes/newspack-theme
-→ /Dev/projects/angelcityjazz/wp-content/themes/newspack-theme
-```
-
-### Important
-
-Plugins are **NOT symlinked**.
+Plugins are **NOT symlinked**:
 
 ```
 Studio wp-content/plugins/ = real directories (local runtime)
 ```
 
-### Benefits
+Benefits:
+- Single source of truth for theme and custom code
+- No duplication for actively developed code
+- Avoids WordPress overwriting symlinks during plugin updates
+- Clean separation of runtime vs code
 
-• Single source of truth for theme and custom code  
-• No duplication for actively developed code  
-• Avoids WordPress overwriting symlinks during plugin updates  
-• Clean separation of runtime vs code  
-
-# Plugin Management Strategy
+## Plugin Management Strategy
 
 Newspack and third-party plugins are **not managed locally via symlinks**.
 
-Instead:
+- Plugins are updated on the Pressable dev environment
+- Local Studio environments use standard plugin directories
+- Production updates are performed via Pressable Data Transfer (dev → live)
 
-• Plugins are updated on the Pressable dev environment:  
-  https://dev-angelcityjazz.mystagingwebsite.com/wp-admin/plugins.php  
+**Rationale:** WordPress replaces plugin directories during updates, which breaks symlinks. Managing plugins on Pressable avoids broken symlinks, inconsistent local environments, and Git noise from plugin updates.
 
-• Local Studio environments use standard plugin directories and do not attempt to mirror plugin versions  
+## Pressable Environments
 
-• Production updates are performed via Pressable Data Transfer (dev → live)  
+| Environment | URL | Purpose |
+|---|---|---|
+| Production | angelcityjazz.com | Live site |
+| Staging | stage-angelcityjazz.mystagingwebsite.com | Production clone for content updates, quick fixes, and reproducing production issues with identical data |
+| Dev | dev-angelcityjazz.mystagingwebsite.com | Long-running theme and plugin development, not necessarily in sync with production data |
 
-### Rationale
+**Staging vs Dev:**
+- Use **staging** for content ops, plugin audits, and validating fixes against real production data before promoting
+- Use **dev** for longer-running development work
+- Staging is closer to production — anything validated there transfers with confidence via Data Transfer
 
-WordPress replaces plugin directories during updates, which breaks symlinks.
+## Local Environment Setup
 
-Managing plugins on Pressable avoids:
+### 1. Clone the repository
 
-• broken symlinks  
-• inconsistent local environments  
-• Git noise from plugin updates  
-
-# Local Environment Setup
-
-## 1. Clone the repository
-
-```
+```bash
 cd /Users/gusaustin/Dev/projects
-
 git clone git@github.com:OpenProducer/angelcityjazz.git
 ```
 
-## 2. Ensure Studio site exists
+### 2. Ensure Studio site exists
 
 ```
 /Users/gusaustin/Dev/local/wordpress/studio/angelcityjazz
 ```
 
-## 3. Run symlink setup script
+### 3. Run symlink setup script
 
-From the repository:
-
-```
+```bash
 cd /Users/gusaustin/Dev/projects/angelcityjazz
-
 bash scripts/local/link-studio-code.sh
 ```
 
-## 4. Expected behavior
+### 4. Verify symlinks
 
-First run:
-
-• Existing Studio theme directories are backed up  
-• Symlinks are created for themes and MU plugin  
-• Plugins are left untouched  
-
-Example:
-
-```
-newspack-theme.bak-20260319172033
-newspack-theme -> /Dev/projects/.../newspack-theme
-```
-
-Subsequent runs:
-
-```
-Already linked...
-Plugins intentionally unmanaged locally
-Done.
-```
-
-## 5. Verification
-
-### Themes
-
-```
+```bash
 ls -l /Users/gusaustin/Dev/local/wordpress/studio/angelcityjazz/wp-content/themes
 ```
 
@@ -219,244 +178,212 @@ newspack-theme -> /Users/gusaustin/Dev/projects/angelcityjazz/...
 newspack-angelcity-2025 -> /Users/gusaustin/Dev/projects/angelcityjazz/...
 ```
 
-### Plugins
+## Theme Architecture
 
-```
-ls -l /Users/gusaustin/Dev/local/wordpress/studio/angelcityjazz/wp-content/plugins
-```
+Parent theme: `newspack-theme`
+Child theme: `newspack-angelcity-2025`
 
-Expected:
+### Child Theme Color Override Architecture
 
-```
-newspack-* (normal directories, NOT symlinks)
-```
+The parent theme (`newspack-theme/functions.php`) outputs an inline `<style>` block via `wp_head` at priority 10 that redefines all CSS color variables. Because inline styles appear after `<link>` tags in document order, this overwrites child theme stylesheet variables regardless of stylesheet load order.
 
-## 6. Live edit test
+**Fix implemented in `newspack-angelcity-2025/functions.php`:**
+- Enqueue function runs at priority 20 with `wp_deregister_style('newspack-style')` before re-registering the parent
+- A `wp_head` action at priority 20 outputs `<style id="child-theme-color-overrides">` with all six brand color variables — firing after the parent's priority-10 inline block
 
-Edit a file in the repository:
+**Do not remove this wp_head override** even if colors appear correct without it. The parent theme's inline block activates whenever any Customizer setting (theme_colors, mobile CTA, ads_color) is non-default.
 
-```
-/Dev/projects/angelcityjazz/wp-content/themes/newspack-angelcity-2025/style.css
-```
+## Deployment Architecture
 
-Refresh Studio → changes should appear immediately.
+Production hosting: Pressable
+Deployment branch: `pressable-deploy`
 
-# Repository Working Copy
+Branch policy:
+- `main` = source / development history
+- `pressable-deploy` = production deployment branch
 
-Git working copy
-
-```
-/Users/gusaustin/Dev/projects/angelcityjazz
-```
-
-All code changes are committed and pushed from this location.
-
-**Never edit theme or MU plugin code directly inside Studio.**
-
-# Theme Architecture
-
-## Standard Newspack Theme Structure
-
-```
-wp-content/themes/newspack-*
-```
-
-Examples
-
-```
-newspack-theme
-newspack-angelcity-2025
-```
-
-Parent theme
-
-```
-newspack-theme
-```
-
-Child themes extend the parent theme.
-
-# Local Development Themes
-
-Example
-
-```
-newspack-angelcity-2025-1.0.0
-```
-
-Ignored in Git and deployment.
-
-.gitignore
-
-```
-.githooks/
-.DS_Store
-wp-content/themes/newspack-angelcity-2025-1.0.0/
-```
-
-.deployignore
-
-```
-wp-content/themes/newspack-angelcity-2025-1.0.0/
-```
-
-# Deployment Architecture
-
-Production hosting
-
-Pressable
-
-Deployment branch
-
-```
-pressable-deploy
-```
-
-### Branch policy
-
-• `main` (or equivalent) = source / development history  
-• `pressable-deploy` = production deployment branch  
-
-Pressable deploys directly from `pressable-deploy`.
-
-## Deployment flow
+### Deployment Flow
 
 ```
 Local Dev (Repo)
        ↓
 Symlink → Studio (testing themes)
        ↓
-Git Commit
+Git Commit → Push to main
        ↓
-Push to pressable-deploy
+Push main → pressable-deploy
        ↓
-Pressable deploy (themes / code)
+Pressable deploys themes/code
        ↓
-Plugin updates handled via Pressable dev + Data Transfer
+Plugin updates: Pressable dev → test → Data Transfer to production
 ```
 
-### Rule
+### CRITICAL: SFTP Uploads Do Not Delete Files
 
-Only **tested, production-ready code** should be pushed to `pressable-deploy`.
+Pressable's SFTP/file sync **adds and overwrites files but never deletes files** that no longer exist in the source. When files are removed from the upstream `newspack-theme` repo, they persist on the server until manually deleted via SSH.
 
-# Development Workflow
+**Required step after any newspack-theme SFTP upload:**
 
-## Standard Development Cycle
+SSH into the target environment and verify no orphaned template files exist:
 
-### Theme / Code Changes
-
-1. Edit code in repository  
-2. Refresh Studio (symlinked environment)  
-3. Verify functionality  
-4. Commit changes  
-5. Push to GitHub  
-6. Deploy via Pressable  
-
-### Plugin Updates
-
-1. Update plugins on Pressable dev  
-2. Test on dev environment  
-3. Promote via Data Transfer to production  
-
-Example
-
-```
-cd /Users/gusaustin/Dev/projects/angelcityjazz
-
-git add .
-git commit -m "Update theme styles"
-git push
+```bash
+ssh YOUR_SSH_USERNAME@ssh.pressable.com
+ls /srv/htdocs/wp-content/themes/newspack-theme/woocommerce/
 ```
 
-# Repository Hygiene
+The `woocommerce/` directory should only contain `order/` and `templates.php`. Any other files or subdirectories are orphans and must be manually deleted.
 
-## Remove macOS metadata
+**Known orphaned files (removed in newspack-theme ~2.18):**
+
+```bash
+rm /srv/htdocs/wp-content/themes/newspack-theme/woocommerce/checkout/form-checkout.php
+rm /srv/htdocs/wp-content/themes/newspack-theme/woocommerce/checkout/thankyou.php
+rmdir /srv/htdocs/wp-content/themes/newspack-theme/woocommerce/checkout/
+```
+
+### Post-Deployment Cache Flush Checklist
+
+After any CSS or theme changes deploy to production, clear caches in this order:
+
+1. **Pressable edge cache** — Pressable dashboard → site → Clear Cache
+2. **Cloudflare** — WP Admin → Settings → Cloudflare → Purge Cache
+3. **Jetpack Boost Critical CSS** — WP Admin → Jetpack → Boost → Regenerate Critical CSS
+4. **WordPress object cache and transients** via SSH:
+
+```bash
+wp cache flush
+wp transient delete --all
+```
+
+Jetpack Boost Critical CSS regeneration is the most important step — it caches optimized CSS and will serve stale colors to mobile visitors if not regenerated after theme changes.
+
+## AI Integration
+
+### Claude Code CLI
+
+Claude Code is invoked via the `claude` command in terminal — **not** the VS Code Claude Code panel, which does not inherit shell environment variables on macOS and cannot access MCP servers configured in `~/.claude/settings.json`.
+
+Always launch Claude Code from terminal:
+
+```bash
+claude
+```
+
+### CLAUDE.md
+
+A `CLAUDE.md` file at the repo root provides persistent project context to Claude Code automatically at session start. It documents symlink rules, branch policy, deployment flow, known issues, and AI integration details.
+
+### MCP Servers
+
+MCP servers are configured in `~/.claude/settings.json`.
+
+**GitHub MCP**
+- Package: `@modelcontextprotocol/server-github`
+- Auth: `gh` CLI OAuth token, exported in `~/.zshrc` as `GITHUB_PERSONAL_ACCESS_TOKEN=$(gh auth token)`
+- Enables: issue-driven development — reference GitHub issues by number directly in Claude Code prompts
+
+**WordPress MCP (Staging)**
+- Package: `@automattic/mcp-wordpress-remote@latest`
+- Site: `https://stage-angelcityjazz.mystagingwebsite.com`
+- Auth: WordPress Application Password stored in `~/.claude/settings.json` under `WP_API_PASSWORD`
+- Plugin required: MCP Adapter (managed by Pressable, already active)
+- Enables: live site inspection, plugin audits, content ops, taxonomy management from Claude Code
+
+**Note on environment variables and VS Code:** VS Code launched from the GUI does not inherit `~/.zshrc` or `~/.zshenv` on macOS. Credentials for MCP servers must be hardcoded in `~/.claude/settings.json` or Claude Code must be launched from terminal where the shell environment is fully loaded.
+
+### Example Claude Code Workflows
 
 ```
+# Inspect staging site
+Using the wordpress-stage MCP server, list all active plugins and flag any not updated in over a year
+
+# Issue-driven development
+Look at GitHub issue #75 in OpenProducer/angelcityjazz and implement the changes needed
+
+# Audit before deployment
+Using the wordpress-stage MCP server, check WooCommerce status and confirm checkout page is correctly configured
+```
+
+## SSH Access (Pressable)
+
+SSH is configured per-site in the Pressable dashboard under Sites → [site] → Collaborators.
+
+Pressable SSH limits:
+- No root access
+- 8-hour session maximum
+- 1GB RAM per session
+- 25 process limit
+
+WP-CLI is pre-installed on all Pressable environments.
+
+**Security note:** Never share SSH credentials in chat, documents, or version-controlled files. Reset credentials immediately if exposed via Pressable dashboard → Collaborators → Reset.
+
+## Repository Hygiene
+
+Remove macOS metadata:
+
+```bash
 find . -name ".DS_Store" -print -delete
 ```
 
-Ensure `.gitignore` includes
+Ensure `.gitignore` includes:
 
 ```
 .DS_Store
+.githooks/
+wp-content/themes/newspack-angelcity-2025-1.0.0/
 ```
 
-# Git Hooks
+## Known Issues
 
-Location
-
-```
-.githooks
-```
-
-Used for
-
-• commit validation  
-• local automation  
-• deployment safeguards  
-
-# Verification Procedures
-
-```
-git status
-```
-
-Expected
-
-```
-nothing to commit, working tree clean
-```
-
-# Known Local Issues
-
-## Case-sensitive font collision (macOS)
+### Font case-collision (macOS)
 
 ```
 wp-content/fonts/kanit/
 ```
 
-Two files differ only by case and may conflict on macOS.
+Two files differ only by case and may conflict on macOS's case-insensitive filesystem. Documented in `docs/local-known-issues.md`.
 
-Documented in:
+### WooCommerce template file orphans after SFTP upload
 
-```
-docs/local-known-issues.md
-```
+See CRITICAL note in Deployment Architecture above. Any newspack-theme SFTP upload requires a manual SSH verification and cleanup step.
 
-# Commit Best Practices
+## Commit Best Practices
 
-Examples
-
+Good examples:
 ```
 Update WooCommerce styling
 Fix event archive layout
 Improve mobile navigation
 Adjust festival branding styles
+Fix child theme color override priority
 ```
 
-Avoid committing
+Do not commit:
+- `*.bak-*` files
+- `.DS_Store`
+- Experimental or versioned theme copies such as `newspack-angelcity-2025-1.0.0/`
 
-• local backups (`*.bak-*`)  
-• OS files  
-• experimental themes  
+## Future Improvements
 
-# Future Improvements
+- Add reset/cleanup script for Studio symlinks
+- Automate validation checks post-deployment
+- GitHub Actions CI for theme linting on push to `main`
+- Automate `main` → `pressable-deploy` merge on passing CI
+- Resolve font case-collision in repo
+- Add WordPress MCP for dev environment once staging workflow is proven
+- Evaluate selective plugin version tracking strategy
+- Create deployment checklist script that prompts for orphaned file verification after SFTP uploads
 
-• Add reset/cleanup script for Studio  
-• Automate validation checks  
-• CI for theme testing  
-• Resolve font case-collision in repo  
-• Optional: evaluate selective plugin version tracking strategy  
+## Summary
 
-# Summary
+This architecture ensures:
 
-This architecture ensures
+- Repository-driven theme development
+- Plugins managed safely via Pressable environments
+- Clean separation of runtime vs code
+- Safe and fast local iteration via symlinks (themes only)
+- Reliable deployments to Pressable
+- AI-assisted development via Claude Code with GitHub and WordPress MCP integration
 
-• repository-driven theme development  
-• plugins managed safely via Pressable environments  
-• clean separation of runtime vs code  
-• safe and fast local iteration via symlinks (themes only)  
-• reliable deployments to Pressable  
-
-The repository remains the **single source of truth for code**, while Studio provides a flexible local runtime, and Pressable manages plugin lifecycle and production promotion.
+The repository remains the **single source of truth for code**, while Studio provides a flexible local runtime, Pressable manages plugin lifecycle and production promotion, and Claude Code provides AI assistance across the full development workflow.
