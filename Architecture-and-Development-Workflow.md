@@ -275,25 +275,37 @@ A `CLAUDE.md` file at the repo root provides persistent project context to Claud
 
 ### MCP Servers
 
-MCP servers are configured in `~/.claude/settings.json`.
+Three MCP servers are configured for this project:
+
+| Server | Target | Config location | Use for |
+|---|---|---|---|
+| `wordpress-studio` | Local Studio site (localhost:8882) | `~/.claude.json` | Local development, WP-CLI, testing |
+| `wordpress-stage` | Pressable staging | `~/.claude/settings.json` | Production-data testing, content ops, plugin audits |
+| `github` | GitHub repo | `~/.claude/settings.json` | Issue-driven development, PRs |
+
+**WordPress MCP — Local Studio**
+- Added via: `claude mcp add --scope user wordpress-studio -- studio mcp`
+- No separate authentication required — Studio handles it automatically
+- Requires Studio app to be running with the angelcityjazz site active
+
+**WordPress MCP — Staging**
+- Package: `@automattic/mcp-wordpress-remote@latest`
+- Site: `https://stage-angelcityjazz.mystagingwebsite.com`
+- Auth: WordPress Application Password stored in `~/.claude/settings.json`
+- Plugin required: MCP Adapter (managed by Pressable, already active)
 
 **GitHub MCP**
 - Package: `@modelcontextprotocol/server-github`
-- Auth: `gh` CLI OAuth token, exported in `~/.zshrc` as `GITHUB_PERSONAL_ACCESS_TOKEN=$(gh auth token)`
-- Enables: issue-driven development — reference GitHub issues by number directly in Claude Code prompts
+- Auth: `gh` CLI OAuth token exported as `GITHUB_PERSONAL_ACCESS_TOKEN=$(gh auth token)` in `~/.zshrc`
 
-**WordPress MCP (Staging)**
-- Package: `@automattic/mcp-wordpress-remote@latest`
-- Site: `https://stage-angelcityjazz.mystagingwebsite.com`
-- Auth: WordPress Application Password stored in `~/.claude/settings.json` under `WP_API_PASSWORD`
-- Plugin required: MCP Adapter (managed by Pressable, already active)
-- Enables: live site inspection, plugin audits, content ops, taxonomy management from Claude Code
-
-**Note on environment variables and VS Code:** VS Code launched from the GUI does not inherit `~/.zshrc` or `~/.zshenv` on macOS. Credentials for MCP servers must be hardcoded in `~/.claude/settings.json` or Claude Code must be launched from terminal where the shell environment is fully loaded.
+**Environment note:** VS Code launched from the GUI does not inherit shell environment variables on macOS. Always launch `claude` from terminal for any session that requires MCP servers.
 
 ### Example Claude Code Workflows
 
 ```
+# Inspect local Studio site
+Using the wordpress-studio MCP server, list all active plugins
+
 # Inspect staging site
 Using the wordpress-stage MCP server, list all active plugins and flag any not updated in over a year
 
@@ -303,6 +315,23 @@ Look at GitHub issue #75 in OpenProducer/angelcityjazz and implement the changes
 # Audit before deployment
 Using the wordpress-stage MCP server, check WooCommerce status and confirm checkout page is correctly configured
 ```
+
+## Studio CLI
+
+Studio CLI is installed and available via the `studio` command.
+
+| Command | Purpose |
+|---|---|
+| `studio wp` | Run WP-CLI against local Studio site without separate WP-CLI installation |
+| `studio preview create` | Generate shareable preview URLs for stakeholder review |
+| `studio preview update <host>` | Update an existing preview site after code changes |
+| `studio mcp` | Expose local Studio site as MCP server for Claude Code |
+| `studio code` | AI agent for building WordPress sites |
+| `studio site start/stop` | Start or stop the local Studio site |
+
+Always run Studio commands from the repo root or use the `--path` flag.
+
+Full docs: https://developer.wordpress.com/docs/developer-tools/studio/
 
 ## SSH Access (Pressable)
 
