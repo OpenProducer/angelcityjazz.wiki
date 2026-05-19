@@ -1,5 +1,3 @@
-# Creating Artist and Event Pages
-
 This guide covers how to create new artist and event pages for the 2026
 Angel City Jazz season using the built-in block patterns.
 
