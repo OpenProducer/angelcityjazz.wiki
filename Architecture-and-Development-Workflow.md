@@ -199,7 +199,7 @@ Production hosting: Pressable
 Deployment branch: `pressable-deploy`
 
 Branch policy:
-- `main` = source / development history
+- `master` = source / development history
 - `pressable-deploy` = production deployment branch
 
 ### Deployment Flow
@@ -209,9 +209,9 @@ Local Dev (Repo)
        ↓
 Symlink → Studio (testing themes)
        ↓
-Git Commit → Push to main
+Git Commit → Push to master
        ↓
-Push main → pressable-deploy
+Push master → pressable-deploy
        ↓
 Pressable deploys themes/code
        ↓
@@ -397,8 +397,8 @@ Do not commit:
 
 - Add reset/cleanup script for Studio symlinks
 - Automate validation checks post-deployment
-- GitHub Actions CI for theme linting on push to `main`
-- Automate `main` → `pressable-deploy` merge on passing CI
+- GitHub Actions CI for theme linting on push to `master`
+- Automate `master` → `pressable-deploy` merge on passing CI
 - Resolve font case-collision in repo
 - Add WordPress MCP for dev environment once staging workflow is proven
 - Evaluate selective plugin version tracking strategy
