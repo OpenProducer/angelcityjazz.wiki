@@ -52,7 +52,7 @@ Content (database + uploads) and code (theme/plugin files) are separate sync pro
 Script: `scripts/sync-pull-production.sh` (repo root, PULL ONLY — no push-back path exists or is planned)
  
 What it does:
-- `wp db export` on production, downloads the dump via SFTP (Pressable blocks rsync)
+- `wp db export` on production, downloads the dump via SFTP (rsync was assumed blocked when this script was built — see [Known Gotchas](#known-gotchas), that assumption turned out to be wrong)
 - Imports into local Studio via `studio import` (see [Known Gotchas](#known-gotchas) — `wp db import` doesn't work locally)
 - Reconciles table prefix (`wp config set table_prefix _MTG_`, **without** `--raw` — see gotchas)
 - Runs `wp search-replace` to swap `angelcityjazz.com` → `localhost:8882` across all serialized data
@@ -103,6 +103,14 @@ During a Cross-Site Restore, the *destination* site enters maintenance mode for 
  
 The Mailchimp embed CSS is loaded from `cdn-images.mailchimp.com`. Standard CORS restrictions mean `document.styleSheets` iteration silently returns nothing for it rather than throwing — if a layout bug traces back to Mailchimp's own CSS (e.g. `.mc-field-group { width: 96% }` with no centering), it has to be diagnosed via computed styles / bounding rects on the rendered elements, not by reading the source stylesheet directly.
  
+#### `rsync` is not actually blocked on Pressable
+
+The "Pressable blocks rsync" constraint was an inherited, never-independently-verified assumption from early in this project — it drove the choice of SFTP/`lftp` over `rsync` for every sync script built this session. Directly tested (read from production, write to dev, both over SSH-tunneled rsync): both succeeded. Confirmed for production↔dev specifically; **not yet confirmed for stage**, so don't assume it holds there without testing. Given this, `rsync -avz --delete` may be a simpler and faster choice than `lftp mirror` for future uploads-sync work — worth revisiting, not urgent to redo what's already working.
+
+#### Piping confirmation input into scripts with earlier SSH calls can silently fail
+
+A script that prompts for interactive confirmation (e.g. `echo "y" | script.sh`) can have that input silently consumed by an earlier `ssh` subprocess in the same script, if that subprocess shares the same stdin pipe — the confirmation prompt then never receives its answer and the script aborts as if declined, with no clear error pointing at the real cause. Fix: redirect `</dev/null` on any SSH calls that happen before an interactive prompt, so they can't consume input meant for later in the script.
+
 ## Backup Quota
  
 Pressable limits on-demand backups to 3 filesystem + 3 database per site. They auto-expire (30 days for the newest, 7 days for older ones once a newer one exists), but during active sync work it's easy to hit the cap mid-session. If a sync workflow becomes routine, it's worth checking/clearing old on-demand backups proactively rather than hitting the limit mid-operation.
