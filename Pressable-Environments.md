@@ -29,7 +29,7 @@ Production:  ssh -i ~/.ssh/id_ed25519_pressable c8687c7647eef5486@ssh.pressable.
 - Purpose: clone of production, synced on a regular basis; staging area for new content/changes copied over from stage; auto-deploy target for theme fixes and improvements
 - Known discrepancies: none currently known
 ### Stage
-- Purpose: **not** a mirror or clone of production — dedicated workspace for creating, testing, and evaluating new posts/pages, layout changes, and configuration
+- Purpose: **not** a mirror or clone of production — dedicated workspace for creating, testing, and evaluating new posts/pages, layout changes, and configuration. Database/content stays independent, but theme code IS kept in sync with dev/production via the normal branch pipeline (see [Content Sync Tooling](#content-sync-tooling)).
 - Known discrepancies (as of 2026-07-08):
   - 5 pages exist only on stage, not on production: `/tickets/`, `/venues/`, `/tickets-order/`, `/tickets-checkout/`, `/bluewhale/`
   - Page ID 19096 diverged from production: stage has "Jazz Refractions Schedule" (`/jazzrefractionsschedule/`, modified 2026-06-30), production has "Jazz Refractions" (`/jazz-refractions/`, modified 2026-07-07)
@@ -69,7 +69,9 @@ Process:
 3. Verify: page loads, admin login, post counts
 **Filesystem sync is intentionally NOT part of this flow.** A filesystem-level Cross-Site Restore would overwrite dev's deployed theme/plugin code with production's, undoing the git-branch separation between environments. It would also just fail outright for dev — its filesystem backup is ~108.8GB, over the 99GB cross-site limit. If uploads need to be brought current on dev, that should be a separate, uploads-only mirror (same `lftp mirror --delete --only-newer` approach as the local pull script), not a bundled filesystem restore.
  
-**Stage is not synced from production as routine practice.** Since stage is a dedicated, non-mirrored workspace for original content and layout work (not a clone), overwriting its database from production would destroy whatever's in progress there. If a production → stage sync is ever needed, treat it as an exception requiring an explicit content inventory first, not a routine operation.
+**Stage is not synced from production as routine practice — this applies to content/database only.** Since stage is a dedicated, non-mirrored workspace for original content and layout work (not a clone), overwriting its database from production would destroy whatever's in progress there. If a production → stage sync is ever needed, treat it as an exception requiring an explicit content inventory first, not a routine operation.
+
+**Theme code is a separate concern and IS kept current on stage.** Stage still receives the same commits as dev/production via the normal branch pipeline (push/cherry-pick to `pressable-stage`, same as `pressable-dev` and `pressable-production`) — only its database is excluded from routine syncing. Skipping a code deploy to stage would leave anyone building layout/content there testing against stale CSS.
  
 **Content loss risk (if ever syncing into stage):** this is a full database overwrite, not a merge. There's no table-level sync available on Pressable, so anything unique to the destination needs to be manually ported first or it's gone once the sync runs (recoverable from the pre-sync on-demand backup, but only if you catch it in time — see [Backup Quota](#backup-quota)).
  
