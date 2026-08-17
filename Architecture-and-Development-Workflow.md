@@ -48,28 +48,29 @@ angelcityjazz
 ├── scripts
 │   ├── local
 │   │   └── link-studio-code.sh
-│   └── sync-pull-production.sh
+│   ├── sync-pull-production.sh
+│   └── sync-newspack-theme.sh
 ├── docs
 ├── CLAUDE.md
 ├── .gitignore
-├── .deployignore
-└── .githooks
+└── .deployignore
 ```
 
 Directory responsibilities
 
 | Directory | Purpose |
 |---|---|
-| wp-content/plugins | Plugin code tracked in Git (not used for local runtime updates) |
+| wp-content/plugins | Not tracked in Git (excluded via `.gitignore`) — local runtime directories only, managed per-environment via dashboards, see [Plugin Management Strategy](#plugin-management-strategy) |
 | wp-content/themes | Newspack parent and child themes |
 | wp-content/mu-plugins | MU plugin symlinked into Studio |
 | scripts/local | Local environment setup scripts (symlink automation) |
-| scripts | Content sync tooling — see [Pressable Environments](Pressable-Environments#content-sync-tooling) |
+| scripts | Content/code sync tooling — see [Pressable Environments](Pressable-Environments#content-sync-tooling) and [Updating the newspack-theme Parent Theme](#updating-the-newspack-theme-parent-theme) |
 | docs | Internal documentation (e.g. known issues) |
 | CLAUDE.md | Project context file read automatically by Claude Code |
-| .githooks | Local Git automation scripts (not deployed) |
 | .gitignore | Prevent local artifacts entering Git |
 | .deployignore | Prevent files from deploying to Pressable |
+
+Note: this repo has no `.githooks/` directory or `core.hooksPath` config — an earlier version of this doc described one that never actually existed. If a git-hooks setup is added later, document it here.
 
 ## Development Environments
 
@@ -190,6 +191,22 @@ The parent theme (`newspack-theme/functions.php`) outputs an inline `<style>` bl
 
 **Do not remove this wp_head override** even if colors appear correct without it. The parent theme's inline block activates whenever any Customizer setting (theme_colors, mobile CTA, ads_color) is non-default.
 
+### Updating the newspack-theme Parent Theme
+
+`Automattic/newspack-theme` (the standalone GitHub repo) was retired into the `Automattic/newspack-workspace` monorepo on 2026-08-06; the old repo is gone (404), not archived-with-a-redirect.
+
+Script: `scripts/sync-newspack-theme.sh` — manual, human-invoked only, nothing calls it automatically.
+
+What it does:
+- Pages through `Automattic/newspack-workspace`'s shared release feed (one feed across ~20 packages, tags like `newspack-theme@2.25.0`, with `-alpha.N`/`-hotfix-*.N` pre-release noise mixed in) and picks the newest tag matching `newspack-theme@X.Y.Z` exactly
+- Fetches that release's `newspack-theme.zip` asset specifically — **never** the release zipball, which on this monorepo is the entire ~20-package workspace, not just the theme
+- Extracts it into `wp-content/themes/newspack-theme/` and prints `git diff --stat` for review
+- Stops there — does not commit, push, or deploy anything; review the diff and commit manually
+
+Run `./scripts/sync-newspack-theme.sh --dry-run` first to fetch/extract without touching the repo.
+
+After any newspack-theme update lands, check [Deployment Architecture → SFTP Uploads Do Not Delete Files](#critical-sftp-uploads-do-not-delete-files) — that gotcha still applies to files removed upstream between versions.
+
 ## Deployment Architecture
 
 Production hosting: Pressable
@@ -286,12 +303,13 @@ A `CLAUDE.md` file at the repo root provides persistent project context to Claud
 
 ### MCP Servers
 
-Three MCP servers are configured for this project:
+Four MCP servers are configured for this project:
 
 | Server | Target | Config location | Use for |
 |---|---|---|---|
 | `wordpress-studio` | Local Studio site (localhost:8882) | `~/.claude.json` | Local development, WP-CLI, testing |
 | `wordpress-stage` | Pressable staging | `~/.claude/settings.json` | Production-data testing, content ops, plugin audits |
+| `pressable` | Pressable account (all three hosted sites) | `~/.claude.json` | Site search/status, per-site plugin list/install/update, `sync_sites` cross-site restore, DNS — account-level operations the two WordPress MCP servers don't reach |
 | `github` | GitHub repo | `~/.claude/settings.json` | Issue-driven development, PRs |
 
 **WordPress MCP — Local Studio**
@@ -302,8 +320,13 @@ Three MCP servers are configured for this project:
 **WordPress MCP — Staging**
 - Package: `@automattic/mcp-wordpress-remote@latest`
 - Site: `https://stage-angelcityjazz.mystagingwebsite.com`
-- Auth: WordPress Application Password stored in `~/.claude/settings.json`
-- Plugin required: MCP Adapter (managed by Pressable, already active)
+- Auth: WordPress Application Password stored directly in this server's `env` block in `~/.claude/settings.json` — not sourced from a shell variable
+- Plugin required: a Pressable-managed WordPress MCP plugin, toggled via the Pressable MCP's `toggle_site_wordpress_mcp` operation
+
+**Pressable MCP**
+- Type: `http`, URL `https://mcp.pressable.com` — no local package/process, unlike the other three
+- Auth: account-level, handled by the connection itself
+- Exposes 150+ operations via `discover_tools`/`describe_tool`/`execute_tool`; covers all three hosted sites (production, stage, dev) by `site_id`, see [Pressable Environments](Pressable-Environments) for IDs
 
 **GitHub MCP**
 - Package: `@modelcontextprotocol/server-github`
@@ -368,13 +391,7 @@ Remove macOS metadata:
 find . -name ".DS_Store" -print -delete
 ```
 
-Ensure `.gitignore` includes:
-
-```
-.DS_Store
-.githooks/
-wp-content/themes/newspack-angelcity-2026-1.0.0/
-```
+`.gitignore` already covers OS metadata (`.DS_Store*`) and the standard WordPress-core/uploads/plugins exclusions — see the file itself for the full list. There is no `.githooks/` directory to exclude (never existed in this repo, despite an earlier version of this doc implying otherwise), and no versioned theme-copy directory has ever actually shown up here either — avoiding those is a naming convention (see [Commit Best Practices](#commit-best-practices) below), not something `.gitignore` enforces.
 
 ## Known Issues
 
