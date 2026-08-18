@@ -49,7 +49,8 @@ angelcityjazz
 │   ├── local
 │   │   └── link-studio-code.sh
 │   ├── sync-pull-production.sh
-│   └── sync-newspack-theme.sh
+│   ├── sync-newspack-theme.sh
+│   └── sync-newspack-plugins.sh
 ├── docs
 ├── CLAUDE.md
 ├── .gitignore
@@ -64,7 +65,7 @@ Directory responsibilities
 | wp-content/themes | Newspack parent and child themes |
 | wp-content/mu-plugins | MU plugin symlinked into Studio |
 | scripts/local | Local environment setup scripts (symlink automation) |
-| scripts | Content/code sync tooling — see [Pressable Environments](Pressable-Environments#content-sync-tooling) and [Updating the newspack-theme Parent Theme](#updating-the-newspack-theme-parent-theme) |
+| scripts | Content/code sync tooling — see [Pressable Environments](Pressable-Environments#content-sync-tooling), [Updating the newspack-theme Parent Theme](#updating-the-newspack-theme-parent-theme), and [Updating GitHub-only Newspack Plugins](#updating-github-only-newspack-plugins) |
 | docs | Internal documentation (e.g. known issues) |
 | CLAUDE.md | Project context file read automatically by Claude Code |
 | .gitignore | Prevent local artifacts entering Git |
@@ -206,6 +207,31 @@ What it does:
 Run `./scripts/sync-newspack-theme.sh --dry-run` first to fetch/extract without touching the repo.
 
 After any newspack-theme update lands, check [Deployment Architecture → SFTP Uploads Do Not Delete Files](#critical-sftp-uploads-do-not-delete-files) — that gotcha still applies to files removed upstream between versions.
+
+### Updating GitHub-only Newspack Plugins
+
+Two active plugins aren't on WordPress.org and are only available via GitHub: `newspack-plugin` and `newspack-blocks`. (Ground-truthed via the `pressable` MCP server across all three environments, 2026-08-18 — `newspack-ads`, `newspack-popups`, `newspack-sponsors` are installed but inactive everywhere; `newspack-listings`, `newspack-media-partners`, `newspack-rss-enhancements`, `newspack-supporters` aren't installed at all. Re-check before adding any of those to the managed list.)
+
+These used to be checked by a third-party plugin, `newspack-plugin-update-checker` (not tracked in this repo's git — see [Plugin Management Strategy](#plugin-management-strategy) — last-tracked source recoverable via `git show 6ecb14f58^:wp-content/plugins/newspack-plugin-update-checker/newspack-plugin-update-checker.php`), which hardcoded each plugin's old per-package `Automattic/<slug>` GitHub repo URL via the vendored YahnisElsts PluginUpdateChecker library. Those repos were folded into `Automattic/newspack-workspace` on 2026-08-06.
+
+**This isn't just stale — it's actively harmful.** The old per-package repos are archived, not deleted (HTTP 200, unlike `Automattic/newspack-theme`'s hard 404), and Automattic keeps auto-publishing a "final version, please migrate" placeholder release on each one every time the real monorepo package releases (confirmed: new placeholder releases as recently as 2026-08-18, the same day this was investigated). `newspack-plugin-update-checker` had already pulled and installed these on production and dev — their plugin titles literally read `Newspack (WRONG VERSION)` / `Newspack Blocks (WRONG VERSION)` in wp-admin before the fix below. This will keep recurring indefinitely until the checker is deactivated.
+
+We are not the maintainer of `newspack-plugin-update-checker` and are not patching it — its vendored library has no hook to strip a `"{slug}@"` monorepo tag prefix before comparing versions, so pointing it at the monorepo isn't a small fix.
+
+Script: `scripts/sync-newspack-plugins.sh --env stage|dev|production [--apply] [--deactivate-checker]` — manual, human-invoked, no MCP/session dependency (runs standalone via SSH + WP-CLI, the same pattern already validated on this exact site by the now-archived `scripts/archive/sync-plugins.sh`).
+
+What it does:
+- Pages through `newspack-workspace`'s shared release feed the same way the theme script does, stopping early only once every tracked tag prefix has appeared as a **stable** release (not just any tag) — a hotfix wave can put a prerelease tag for every package on page 1, which would otherwise satisfy a looser check and stop pagination before the real stable release (on a later page) is ever fetched
+- Compares each tracked plugin's resolved target version against what's actually installed on the target environment, over SSH + WP-CLI (read-only)
+- Default (no `--apply`): prints the plan and stops — same "fetch + report + stop" shape as `sync-newspack-theme.sh`
+- `--apply`: asks for interactive confirmation, then runs `wp plugin install <url> --force` over SSH for each outdated plugin, and verifies the installed version matches the target before reporting success
+- `--deactivate-checker`: only fires after `--apply` verifies every managed plugin reached its target version — if any install fails or reports an unexpected version, it leaves `newspack-plugin-update-checker` alone rather than deactivating it and leaving a gap
+
+Current mapping (verified 2026-08-18, re-check before reusing — the monorepo moves fast): the core plugin's tag prefix is `newspack` (not `newspack-plugin`) but its release zip asset is still named `newspack-plugin.zip` — prefix and asset name differ for that one entry only. `newspack-blocks` has no such mismatch.
+
+Apply mechanism note: Pressable has no Terminus/git-commit path for plugins (they're not tracked in this repo's git at all). The `pressable` MCP server's `install_site_plugins` operation can also take a release zip URL directly and is a reasonable ad hoc alternative from inside a Claude Code session, but this script deliberately doesn't depend on it, so it stays runnable from a plain terminal like the theme script.
+
+First real run: `--apply --deactivate-checker` on dev, 2026-08-18 — `newspack-plugin` 6.42.4 → 6.48.4, `newspack-blocks` 4.26.4 → 4.30.2, both verified at target version, checker deactivated, homepage and `/events/` both re-verified 200 with no fatal/parse errors. Stage and production intentionally left untouched pending separate review.
 
 ## Deployment Architecture
 
