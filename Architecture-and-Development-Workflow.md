@@ -234,7 +234,9 @@ Current mapping (verified 2026-08-18, re-check before reusing — the monorepo m
 
 Apply mechanism note: Pressable has no Terminus/git-commit path for plugins (they're not tracked in this repo's git at all). The `pressable` MCP server's `install_site_plugins` operation can also take a release zip URL directly and is a reasonable ad hoc alternative from inside a Claude Code session, but this script deliberately doesn't depend on it, so it stays runnable from a plain terminal like the theme script.
 
-First real run: `--apply --deactivate-checker` on dev, 2026-08-18, `newspack-plugin`/`newspack-blocks` only — `newspack-plugin` 6.42.4 → 6.48.4, `newspack-blocks` 4.26.4 → 4.30.2, both verified at target version, checker deactivated, homepage and `/events/` both re-verified 200 with no fatal/parse errors. Table widened to all five plugins the same day; report-only verified against all three environments with the wider table, no `--apply` run yet against the three newly-added plugins. Stage and production untouched pending separate review.
+First real run: `--apply --deactivate-checker` on dev, 2026-08-18, `newspack-plugin`/`newspack-blocks` only — `newspack-plugin` 6.42.4 → 6.48.4, `newspack-blocks` 4.26.4 → 4.30.2, both verified at target version, checker deactivated, homepage and `/events/` both re-verified 200 with no fatal/parse errors. Table widened to all five plugins the same day; report-only verified against all three environments with the wider table.
+
+Second real run: `--apply` on dev, 2026-08-18, the three newly-added plugins — `newspack-ads` 3.11.3 → 3.14.2, `newspack-popups` 3.12.1 → 3.16.4, `newspack-sponsors` 2.2.0 → 2.2.2, all three verified at target version and confirmed still `inactive` (unchanged) both by the script's own runtime guard and independently via the `pressable` MCP server's `list_site_plugins` afterward — no more `(WRONG VERSION)`/typo-driven staleness in their titles. Homepage re-verified 200, no fatal/parse errors. Stage and production untouched (all five plugins) pending separate review.
 
 ## Deployment Architecture
 
