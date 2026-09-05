@@ -210,6 +210,19 @@ After any newspack-theme update lands, check [Deployment Architecture → SFTP U
 
 ### Updating GitHub-only Newspack Plugins
 
+**Quick start**
+
+Working directory: the repo clone at `~/Dev/projects/angelcityjazz` — NOT the Studio runtime at `~/Dev/local/wordpress/studio/angelcityjazz`, which doesn't contain this script at all (Studio only symlinks themes and MU plugins; plugins there are separate local directories entirely unrelated to this script's SSH-based Pressable management). The script itself has no `PROJECT_ROOT`/cwd logic — it's pure SSH + WP-CLI and never touches local files — so the repo root is only required because the usage examples below use a relative path (`./scripts/sync-newspack-plugins.sh`), not because the script demands it.
+
+```bash
+cd ~/Dev/projects/angelcityjazz
+./scripts/sync-newspack-plugins.sh --env production
+# review the printed plan, then if anything's outdated:
+./scripts/sync-newspack-plugins.sh --env production --apply
+```
+
+Swap `--env production` for `stage` or `dev` as needed. `--deactivate-checker` is no longer needed for routine runs — it only mattered during the original rollout while `newspack-plugin-update-checker` was still active; it's deactivated on all three environments now.
+
 Five plugins aren't on WordPress.org and are only available via GitHub: `newspack-plugin` and `newspack-blocks` (active everywhere), plus `newspack-ads`, `newspack-popups` (wp-admin display name "Newspack Campaigns" — the slug is still `newspack-popups`, not `newspack-campaigns`), and `newspack-sponsors` — all three actively used or roadmapped, installed but deliberately inactive everywhere; kept up to date without being activated, since activation is a separate decision. (Ground-truthed via the `pressable` MCP server across all three environments, 2026-08-18 — `newspack-listings`, `newspack-media-partners`, `newspack-rss-enhancements`, `newspack-supporters` aren't installed at all. Re-check before adding any of those to the managed list.)
 
 These used to be checked by a third-party plugin, `newspack-plugin-update-checker` (not tracked in this repo's git — see [Plugin Management Strategy](#plugin-management-strategy) — last-tracked source recoverable via `git show 6ecb14f58^:wp-content/plugins/newspack-plugin-update-checker/newspack-plugin-update-checker.php`), which hardcoded each plugin's old per-package `Automattic/<slug>` GitHub repo URL via the vendored YahnisElsts PluginUpdateChecker library. Those repos were folded into `Automattic/newspack-workspace` on 2026-08-06.
@@ -233,6 +246,10 @@ What it does:
 Current mapping (verified 2026-08-18, re-check before reusing — the monorepo moves fast, and packages don't necessarily follow the same pattern as each other): the core plugin's tag prefix is `newspack` (not `newspack-plugin`) but its release zip asset is still named `newspack-plugin.zip` — prefix and asset name differ for that one entry only. `newspack-blocks`, `newspack-ads`, `newspack-popups`, and `newspack-sponsors` all have matching tag-prefix/wp-slug/zip-basename, no mismatch, as of the same date.
 
 Apply mechanism note: Pressable has no Terminus/git-commit path for plugins (they're not tracked in this repo's git at all). The `pressable` MCP server's `install_site_plugins` operation can also take a release zip URL directly and is a reasonable ad hoc alternative from inside a Claude Code session, but this script deliberately doesn't depend on it, so it stays runnable from a plain terminal like the theme script.
+
+#### Rollout history
+
+Historical record of the initial rollout that replaced `newspack-plugin-update-checker` across all three environments. Not instructions for future runs — see Quick start above for that.
 
 First real run: `--apply --deactivate-checker` on dev, 2026-08-18, `newspack-plugin`/`newspack-blocks` only — `newspack-plugin` 6.42.4 → 6.48.4, `newspack-blocks` 4.26.4 → 4.30.2, both verified at target version, checker deactivated, homepage and `/events/` both re-verified 200 with no fatal/parse errors. Table widened to all five plugins the same day; report-only verified against all three environments with the wider table.
 
