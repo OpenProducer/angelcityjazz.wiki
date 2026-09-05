@@ -198,6 +198,14 @@ The parent theme (`newspack-theme/functions.php`) outputs an inline `<style>` bl
 
 Script: `scripts/sync-newspack-theme.sh` — manual, human-invoked only, nothing calls it automatically.
 
+**Branch check first:** this script only exists on `master` — it was never merged into `pressable-production`/`pressable-stage`/`pressable-dev`. Running it from one of those branches fails with "no such file or directory" even though `scripts/` itself is present there (it holds other scripts). Confirm before running:
+
+```bash
+git branch --show-current
+# if it doesn't print "master":
+git checkout master && git pull
+```
+
 What it does:
 - Pages through `Automattic/newspack-workspace`'s shared release feed (one feed across ~20 packages, tags like `newspack-theme@2.25.0`, with `-alpha.N`/`-hotfix-*.N` pre-release noise mixed in) and picks the newest tag matching `newspack-theme@X.Y.Z` exactly
 - Fetches that release's `newspack-theme.zip` asset specifically — **never** the release zipball, which on this monorepo is the entire ~20-package workspace, not just the theme
@@ -213,6 +221,14 @@ After any newspack-theme update lands, check [Deployment Architecture → SFTP U
 **Quick start**
 
 Working directory: the repo clone at `~/Dev/projects/angelcityjazz` — NOT the Studio runtime at `~/Dev/local/wordpress/studio/angelcityjazz`, which doesn't contain this script at all (Studio only symlinks themes and MU plugins; plugins there are separate local directories entirely unrelated to this script's SSH-based Pressable management). The script itself has no `PROJECT_ROOT`/cwd logic — it's pure SSH + WP-CLI and never touches local files — so the repo root is only required because the usage examples below use a relative path (`./scripts/sync-newspack-plugins.sh`), not because the script demands it.
+
+Branch check: this script also only exists on `master` — it was never merged into `pressable-production`/`pressable-stage`/`pressable-dev`, so being on one of those branches produces the exact same "no such file or directory" error even with the correct working directory and an existing `scripts/` folder. Check and fix before running:
+
+```bash
+git branch --show-current
+# if it doesn't print "master":
+git checkout master && git pull
+```
 
 ```bash
 cd ~/Dev/projects/angelcityjazz
