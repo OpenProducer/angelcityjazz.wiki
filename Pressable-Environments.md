@@ -143,5 +143,5 @@ Pressable limits on-demand backups to 3 filesystem + 3 database per site. They a
 ## Open Items / Future Improvements
  
 - No scriptable Cloudflare cache purge currently exists (checked: not in the Pressable MCP tool list, no `wp cloudflare`/`wp nginx` CLI plugin installed). Cache purges after a production deploy currently rely on Cloudflare picking up the new `?ver=` query string on its own, which has worked so far but isn't a guaranteed mechanism.
-- Uploads-only sync scripts for stage/dev (mirroring the local pull script's `lftp` approach) don't exist yet — only the local pull path has this built and tested.
+- Dev now has an uploads-only sync script: `scripts/sync-uploads-push-dev.sh` (on `master`) pushes local Studio's `wp-content/uploads` to dev with `lftp mirror --reverse --delete --only-newer`, after a confirmation prompt. Typical flow: refresh local uploads from production with `sync-pull-production.sh`, then push to dev. Stage still has no uploads sync script.
  

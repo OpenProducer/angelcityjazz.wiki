@@ -527,7 +527,7 @@ Do not commit:
 - Resolve font case-collision in repo
 - Evaluate selective plugin version tracking strategy
 - Create deployment checklist script that prompts for orphaned file verification after SFTP uploads
-- Uploads-only sync script for dev (see [Pressable Environments → Open Items](Pressable-Environments#open-items--future-improvements))
+- Uploads-only sync script for stage (dev now has `scripts/sync-uploads-push-dev.sh`; see [Pressable Environments → Open Items](Pressable-Environments#open-items--future-improvements))
 
 ## Summary
 
