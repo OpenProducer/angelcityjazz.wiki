@@ -30,7 +30,7 @@ Local Studio environment
 
 The Git repository acts as the **source of truth for deployable code**.
 
-The Studio environment runs WordPress locally and **consumes repository code via symlinks (themes + MU plugins only)**.
+The Studio environment runs WordPress locally and **consumes repository code via symlinks (themes, plus one MU plugin)**.
 
 ## WordPress Structure
 
@@ -63,7 +63,7 @@ Directory responsibilities
 |---|---|
 | wp-content/plugins | Not tracked in Git (excluded via `.gitignore`) — local runtime directories only, managed per-environment via dashboards, see [Plugin Management Strategy](#plugin-management-strategy) |
 | wp-content/themes | Newspack parent and child themes |
-| wp-content/mu-plugins | MU plugin symlinked into Studio |
+| wp-content/mu-plugins | MU plugin source. Not deployed by git; uploaded to Pressable by hand. Only `woocommerce-performance-optimizations.php` is symlinked into Studio by the setup script |
 | scripts/local | Local environment setup scripts (symlink automation) |
 | scripts | Content/code sync tooling — see [Pressable Environments](Pressable-Environments#content-sync-tooling), [Updating the newspack-theme Parent Theme](#updating-the-newspack-theme-parent-theme), and [Updating GitHub-only Newspack Plugins](#updating-github-only-newspack-plugins) |
 | docs | Internal documentation (e.g. known issues) |
@@ -88,7 +88,7 @@ Studio path
 **Key concept:** Studio is NOT the source of truth.
 
 - WordPress runs in Studio
-- Themes and MU plugins are **symlinked from the repository**
+- Themes are **symlinked from the repository**; of the MU plugins, only `woocommerce-performance-optimizations.php` is (by the setup script), and the rest are plain copies
 - Plugins are **managed locally as normal directories (no symlinks)**
 - All code changes happen in the repository
 
@@ -106,13 +106,18 @@ Studio wp-content/themes/
 Repo wp-content/themes/
 ```
 
-MU plugin is also linked:
+One MU plugin file is also linked by `link-studio-code.sh`:
 
 ```
-Studio wp-content/mu-plugins/
+Studio wp-content/mu-plugins/woocommerce-performance-optimizations.php
         ↓ (symlink)
-Repo wp-content/mu-plugins/
+Repo wp-content/mu-plugins/woocommerce-performance-optimizations.php
 ```
+
+`acj-printful-order-processing.php` was symlinked by hand on 2026-12-17. Every other MU plugin in Studio (`sso.php`, `loader.php` + `pantheon-mu-plugin/`, `wp-native-php-sessions*`) is a copy that does not follow the repo, and Studio's own `sqlite-database-integration/` lives there too.
+
+MU plugins are tracked in the repo but **not deployed by git to any Pressable site**. Pressable's GitHub Integration syncs the themes directory only (with "delete theme files not in repository" on), so `.deployignore` not listing `mu-plugins/` has no effect. MU plugins reach Pressable only by manual upload. As of 2026-12-17, production's `wp-content/mu-plugins/` holds only `acj-printful-order-processing.php` (matches the repo), `pressable-cache-management` (Pressable's own) and `sso.php`. `woocommerce-performance-optimizations.php` is local only: it's active in Studio via symlink and is not on production.
+
 
 Plugins are **NOT symlinked**:
 
@@ -133,6 +138,23 @@ Newspack and third-party plugins are **not managed locally via symlinks**, and a
 - Plugin updates are applied directly per-environment through the Pressable dashboard and the individual site's WordPress dashboard
 - Local Studio environments use standard plugin directories
 - Theme updates follow a separate, git-based path — see [Deployment Architecture](#deployment-architecture) — theme code moves via GitHub commits and Pressable's auto-deploy, not via a filesystem-level Data Transfer
+
+### Local plugin parity with production
+
+Plugins aren't in git, so to make local Studio's plugins match production exactly, rsync production's `wp-content/plugins` into Studio. Back up local `plugins/` and `database/.ht.sqlite` first, and run with `-n` first to review what `--delete` removes.
+
+```
+/opt/homebrew/bin/rsync -az --delete --copy-links --timeout=120 \
+  --exclude='pressable-cache-management/' \
+  -e "ssh -i ~/.ssh/id_ed25519_pressable -o ServerAliveInterval=30" \
+  c8687c7647eef5486@ssh.pressable.com:/srv/htdocs/wp-content/plugins/ \
+  ~/Dev/local/wordpress/studio/angelcityjazz/wp-content/plugins/
+```
+
+- `--copy-links` is required: on Pressable, `jetpack` and `akismet` are symlinks to Pressable's shared copies (`../../../wordpress/plugins/<name>/latest`). Without it they arrive as broken links and both plugins silently vanish locally.
+- Exclude `pressable-cache-management`; it needs Pressable's hosting environment.
+- Prefer Homebrew rsync (`brew install rsync`). macOS `/usr/bin/rsync` is openrsync (protocol 29), which stalled partway through this transfer on 2026-12-17; `--timeout` makes a stall fail instead of hanging.
+- Local SQLite support is unaffected: it lives in `mu-plugins/sqlite-database-integration`, not `plugins/`.
 
 **Rationale:** WordPress replaces plugin directories during updates, which breaks symlinks. Managing plugins directly on Pressable avoids broken symlinks, inconsistent local environments, and Git noise from plugin updates. Because plugin updates and theme deploys use two separate mechanisms, a plugin update on one environment can't overwrite another environment's deployed theme code.
 
@@ -220,7 +242,7 @@ After any newspack-theme update lands, check [Deployment Architecture → SFTP U
 
 **Quick start**
 
-Working directory: the repo clone at `~/Dev/projects/angelcityjazz` — NOT the Studio runtime at `~/Dev/local/wordpress/studio/angelcityjazz`, which doesn't contain this script at all (Studio only symlinks themes and MU plugins; plugins there are separate local directories entirely unrelated to this script's SSH-based Pressable management). The script itself has no `PROJECT_ROOT`/cwd logic — it's pure SSH + WP-CLI and never touches local files — so the repo root is only required because the usage examples below use a relative path (`./scripts/sync-newspack-plugins.sh`), not because the script demands it.
+Working directory: the repo clone at `~/Dev/projects/angelcityjazz` — NOT the Studio runtime at `~/Dev/local/wordpress/studio/angelcityjazz`, which doesn't contain this script at all (Studio only symlinks themes and one MU plugin; plugins there are separate local directories entirely unrelated to this script's SSH-based Pressable management). The script itself has no `PROJECT_ROOT`/cwd logic — it's pure SSH + WP-CLI and never touches local files — so the repo root is only required because the usage examples below use a relative path (`./scripts/sync-newspack-plugins.sh`), not because the script demands it.
 
 Branch check: this script also only exists on `master` — it was never merged into `pressable-production`/`pressable-stage`/`pressable-dev`, so being on one of those branches produces the exact same "no such file or directory" error even with the correct working directory and an existing `scripts/` folder. Check and fix before running:
 

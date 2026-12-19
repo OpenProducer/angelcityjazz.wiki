@@ -43,6 +43,12 @@ Local → Dev → Production, same as always:
 4. Periodically merge back into `master` (and `pressable-dev`) so branches don't silently drift apart
 **CSS/JS cache-busting reminder:** every change to `style.css` requires bumping the `Version:` header, or Cloudflare/Jetpack Boost will keep serving the old file to visitors regardless of what's deployed. This only matters on Pressable-hosted environments (stage/dev/production) — local has no CDN in front of it, so iterate freely there without bumping anything.
  
+### What git deploys (and what it doesn't)
+
+Pushing a `pressable-*` branch deploys **theme code only**. Plugins are managed per-environment through the dashboards, and MU plugins are uploaded by hand.
+
+MU plugins are tracked in the repo but **not deployed by git to any Pressable site**. Pressable's GitHub Integration syncs the themes directory only (with "delete theme files not in repository" on), so `.deployignore` not listing `mu-plugins/` has no effect. MU plugins reach Pressable only by manual upload. As of 2026-12-17, production's `wp-content/mu-plugins/` holds only `acj-printful-order-processing.php` (matches the repo), `pressable-cache-management` (Pressable's own) and `sso.php`. `woocommerce-performance-optimizations.php` is local only: it's active in Studio via symlink and is not on production.
+
 ## Content Sync Tooling
  
 Content (database + uploads) and code (theme/plugin files) are separate sync problems and use different tools. Neither is automatic — both are deliberate, run-on-demand operations.
@@ -52,7 +58,7 @@ Content (database + uploads) and code (theme/plugin files) are separate sync pro
 Script: `scripts/sync-pull-production.sh` (repo root, PULL ONLY — no push-back path exists or is planned)
  
 What it does:
-- `wp db export` on production, downloads the dump via SFTP (rsync was assumed blocked when this script was built — see [Known Gotchas](#known-gotchas), that assumption turned out to be wrong)
+- `wp db export` on production, downloads the dump via scp (a choice, not a constraint: rsync works on Pressable, see [Known Gotchas](#known-gotchas))
 - Imports into local Studio via `studio import` (see [Known Gotchas](#known-gotchas) — `wp db import` doesn't work locally)
 - Reconciles table prefix (`wp config set table_prefix _MTG_`, **without** `--raw` — see gotchas)
 - Runs `wp search-replace` to swap `angelcityjazz.com` → `localhost:8882` across all serialized data
@@ -108,6 +114,23 @@ The Mailchimp embed CSS is loaded from `cdn-images.mailchimp.com`. Standard CORS
 #### `rsync` is not actually blocked on Pressable
 
 The "Pressable blocks rsync" constraint was an inherited, never-independently-verified assumption from early in this project — it drove the choice of SFTP/`lftp` over `rsync` for every sync script built this session. Directly tested (read from production, write to dev, both over SSH-tunneled rsync): both succeeded. Confirmed for production↔dev specifically; **not yet confirmed for stage**, so don't assume it holds there without testing. Given this, `rsync -avz --delete` may be a simpler and faster choice than `lftp mirror` for future uploads-sync work — worth revisiting, not urgent to redo what's already working.
+
+#### Local plugin parity with production needs `--copy-links`
+
+Plugins aren't in git, so to make local Studio's plugins match production exactly, rsync production's `wp-content/plugins` into Studio. Back up local `plugins/` and `database/.ht.sqlite` first, and run with `-n` first to review what `--delete` removes.
+
+```
+/opt/homebrew/bin/rsync -az --delete --copy-links --timeout=120 \
+  --exclude='pressable-cache-management/' \
+  -e "ssh -i ~/.ssh/id_ed25519_pressable -o ServerAliveInterval=30" \
+  c8687c7647eef5486@ssh.pressable.com:/srv/htdocs/wp-content/plugins/ \
+  ~/Dev/local/wordpress/studio/angelcityjazz/wp-content/plugins/
+```
+
+- `--copy-links` is required: on Pressable, `jetpack` and `akismet` are symlinks to Pressable's shared copies (`../../../wordpress/plugins/<name>/latest`). Without it they arrive as broken links and both plugins silently vanish locally.
+- Exclude `pressable-cache-management`; it needs Pressable's hosting environment.
+- Prefer Homebrew rsync (`brew install rsync`). macOS `/usr/bin/rsync` is openrsync (protocol 29), which stalled partway through this transfer on 2026-12-17; `--timeout` makes a stall fail instead of hanging.
+- Local SQLite support is unaffected: it lives in `mu-plugins/sqlite-database-integration`, not `plugins/`.
 
 #### Piping confirmation input into scripts with earlier SSH calls can silently fail
 
